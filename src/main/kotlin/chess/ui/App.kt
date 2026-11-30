@@ -1,26 +1,36 @@
 package chess.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -49,20 +60,31 @@ import kotlinx.coroutines.withContext
 @Composable
 fun App(session: ChessSession = remember { ChessSession() }) {
     val ui = session.ui
+    var showSettings by remember { mutableStateOf(false) }
 
     // Computer opponent: scheduled whenever it is the engine's turn.
-    LaunchedEffect(ui.ply, ui.mode, ui.side, ui.status) {
+    LaunchedEffect(ui.ply, ui.mode, ui.side, ui.status, ui.settings.difficulty) {
         if (session.computerToMove) {
             session.setThinking(true)
             try {
-                delay(340)
+                delay(300)
                 val reply = withContext(Dispatchers.Default) {
-                    Engine.bestMove(session.currentPosition(), timeMs = 1100)
+                    Engine.bestMove(session.currentPosition(), session.difficulty)
                 }
                 session.applyComputerMove(reply)
             } finally {
                 session.setThinking(false)
             }
+        }
+    }
+
+    // Hint requests run off the UI thread.
+    LaunchedEffect(ui.hintLoading, ui.ply) {
+        if (ui.hintLoading) {
+            val move = withContext(Dispatchers.Default) {
+                Engine.bestMove(session.currentPosition(), timeMs = 1200, maxDepth = 6)
+            }
+            session.showHint(move)
         }
     }
 
@@ -98,6 +120,17 @@ fun App(session: ChessSession = remember { ChessSession() }) {
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when {
+                    event.key == Key.Escape -> {
+                        when {
+                            showSettings -> showSettings = false
+                            session.ui.reviewing -> session.exitReview()
+                            else -> return@onPreviewKeyEvent false
+                        }
+                        true
+                    }
+                    event.isCtrlPressed && event.isShiftPressed && event.key == Key.C -> {
+                        session.copyPgn(); true
+                    }
                     event.isCtrlPressed && event.key == Key.Z -> {
                         session.undo(); true
                     }
@@ -107,8 +140,27 @@ fun App(session: ChessSession = remember { ChessSession() }) {
                     event.isCtrlPressed && event.key == Key.C -> {
                         session.copyFen(); true
                     }
-                    !event.isCtrlPressed && event.key == Key.F -> {
+                    event.isCtrlPressed -> false
+                    event.key == Key.DirectionLeft -> {
+                        session.stepBack(); true
+                    }
+                    event.key == Key.DirectionRight -> {
+                        session.stepForward(); true
+                    }
+                    event.key == Key.MoveHome -> {
+                        session.reviewStart(); true
+                    }
+                    event.key == Key.MoveEnd -> {
+                        session.exitReview(); true
+                    }
+                    event.key == Key.H -> {
+                        session.requestHint(); true
+                    }
+                    event.key == Key.F -> {
                         session.toggleFlip(); true
+                    }
+                    event.key == Key.S -> {
+                        showSettings = !showSettings; true
                     }
                     else -> false
                 }
@@ -116,7 +168,7 @@ fun App(session: ChessSession = remember { ChessSession() }) {
             .padding(22.dp),
     ) {
         Column(Modifier.fillMaxSize()) {
-            Header(ui, session)
+            Header(ui, session, onOpenSettings = { showSettings = true })
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxSize()) {
                 Box(
@@ -138,11 +190,15 @@ fun App(session: ChessSession = remember { ChessSession() }) {
                 onDismiss = session::dismissPromotion,
             )
         }
+
+        if (showSettings) {
+            SettingsOverlay(session, onClose = { showSettings = false })
+        }
     }
 }
 
 @Composable
-private fun Header(ui: BoardUi, session: ChessSession) {
+private fun Header(ui: BoardUi, session: ChessSession, onOpenSettings: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column {
             Text("CHESSMATE", style = AppType.title)
@@ -160,6 +216,8 @@ private fun Header(ui: BoardUi, session: ChessSession) {
         }
         Spacer(Modifier.weight(1f))
         ModeChips(ui.mode, session::setMode)
+        Spacer(Modifier.width(10.dp))
+        GhostButton("Settings", onOpenSettings)
     }
 }
 
@@ -193,6 +251,26 @@ private fun ModeChips(current: PlayMode, onSelect: (PlayMode) -> Unit) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun GhostButton(label: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (hovered) Palette.PanelRaised else Palette.Panel)
+            .border(1.dp, Palette.Hairline, RoundedCornerShape(10.dp))
+            .hoverable(interaction)
+            .clickable(indication = null, interactionSource = interaction) { onClick() }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Text(
+            text = label,
+            style = AppType.body.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Palette.TextSecondary),
+        )
     }
 }
 
@@ -242,6 +320,183 @@ private fun PromotionOverlay(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsOverlay(session: ChessSession, onClose: () -> Unit) {
+    val settings = session.ui.settings
+    val scrimInteraction = remember { MutableInteractionSource() }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0x99080B09))
+            .clickable(indication = null, interactionSource = scrimInteraction) { onClose() },
+        contentAlignment = Alignment.Center,
+    ) {
+        val cardInteraction = remember { MutableInteractionSource() }
+        Column(
+            Modifier
+                .width(440.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Palette.Panel)
+                .border(1.dp, Palette.Hairline, RoundedCornerShape(18.dp))
+                .clickable(indication = null, interactionSource = cardInteraction) { }
+                .padding(22.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("SETTINGS", style = AppType.sectionLabel)
+                Spacer(Modifier.weight(1f))
+                GhostButton("Close", onClose)
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Text("BOARD", style = AppType.sectionLabel)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BoardTheme.entries.forEach { theme ->
+                    ThemeSwatch(
+                        theme = theme,
+                        selected = theme == settings.theme,
+                        onClick = { session.updateSettings { it.copy(theme = theme) } },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Text("COMPUTER STRENGTH", style = AppType.sectionLabel)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Engine.Difficulty.entries.forEach { level ->
+                    SettingChip(
+                        label = level.label,
+                        selected = level == settings.difficulty,
+                        onClick = { session.updateSettings { it.copy(difficulty = level) } },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Text("DISPLAY", style = AppType.sectionLabel)
+            Spacer(Modifier.height(6.dp))
+            ToggleRow("Coordinates", settings.coordinates) { value ->
+                session.updateSettings { it.copy(coordinates = value) }
+            }
+            ToggleRow("Legal move hints", settings.moveHints) { value ->
+                session.updateSettings { it.copy(moveHints = value) }
+            }
+            ToggleRow("Last move highlight", settings.lastMoveHighlight) { value ->
+                session.updateSettings { it.copy(lastMoveHighlight = value) }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Text(
+                "Shortcuts: ← → review · H hint · F flip · Ctrl+Z undo · Ctrl+N new game",
+                style = AppType.body.copy(fontSize = 10.5.sp, color = Palette.TextMuted),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeSwatch(theme: BoardTheme, selected: Boolean, onClick: () -> Unit) {
+    val interaction = remember(theme) { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .size(width = 84.dp, height = 56.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .border(
+                    width = if (selected) 2.dp else 1.dp,
+                    color = if (selected) Palette.Accent else if (hovered) Palette.TextMuted else Palette.Hairline,
+                    shape = RoundedCornerShape(10.dp),
+                )
+                .hoverable(interaction)
+                .clickable(indication = null, interactionSource = interaction) { onClick() },
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    Box(Modifier.weight(1f).fillMaxSize().background(theme.light))
+                    Box(Modifier.weight(1f).fillMaxSize().background(theme.dark))
+                }
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    Box(Modifier.weight(1f).fillMaxSize().background(theme.dark))
+                    Box(Modifier.weight(1f).fillMaxSize().background(theme.light))
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = theme.label,
+            style = AppType.body.copy(
+                fontSize = 10.5.sp,
+                color = if (selected) Palette.Accent else Palette.TextMuted,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun SettingChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val interaction = remember(label) { MutableInteractionSource() }
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (selected) Palette.Accent else Palette.PanelRaised)
+            .border(1.dp, if (selected) Color.Transparent else Palette.Hairline, RoundedCornerShape(9.dp))
+            .clickable(indication = null, interactionSource = interaction) { onClick() }
+            .padding(horizontal = 18.dp, vertical = 9.dp),
+    ) {
+        Text(
+            text = label,
+            style = AppType.body.copy(
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (selected) Color(0xFF191B14) else Palette.TextSecondary,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val knob by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(140),
+        label = "toggle",
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {
+                onChange(!checked)
+            }
+            .padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = AppType.body.copy(fontSize = 12.sp, color = Palette.TextPrimary),
+        )
+        Spacer(Modifier.weight(1f))
+        Box(
+            Modifier
+                .width(38.dp)
+                .height(21.dp)
+                .clip(CircleShape)
+                .background(if (checked) Palette.Accent else Palette.PanelRaised)
+                .border(1.dp, if (checked) Color.Transparent else Palette.Hairline, CircleShape),
+        ) {
+            Box(
+                Modifier
+                    .offset(x = (3f + knob * 17f).dp, y = 3.dp)
+                    .size(15.dp)
+                    .clip(CircleShape)
+                    .background(if (checked) Color(0xFF191B14) else Palette.TextMuted),
+            )
         }
     }
 }

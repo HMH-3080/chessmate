@@ -47,11 +47,11 @@ import java.util.Locale
 @Composable
 fun SidePanel(ui: BoardUi, session: ChessSession, modifier: Modifier = Modifier) {
     Column(modifier) {
-        StatusCard(ui)
+        StatusCard(ui, session::exitReview)
         Spacer(Modifier.height(14.dp))
         MaterialCard(ui)
         Spacer(Modifier.height(14.dp))
-        MoveListCard(ui, Modifier.weight(1f))
+        MoveListCard(ui, session, Modifier.weight(1f))
         Spacer(Modifier.height(14.dp))
         Controls(ui, session)
         if (ui.notice != null) {
@@ -68,29 +68,33 @@ fun SidePanel(ui: BoardUi, session: ChessSession, modifier: Modifier = Modifier)
 // ----------------------------------------------------------------- status
 
 @Composable
-private fun StatusCard(ui: BoardUi) {
+private fun StatusCard(ui: BoardUi, onExitReview: () -> Unit) {
     PanelCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TurnBadge(ui.side)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(text = primaryLine(ui), style = AppType.headline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = primaryLine(ui),
+                    style = AppType.headline,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Spacer(Modifier.height(3.dp))
                 Text(text = secondaryLine(ui), style = AppType.body.copy(fontSize = 11.5.sp))
             }
-            StatusChip(ui)
+            if (ui.reviewing) BackToLiveButton(onExitReview) else StatusChip(ui)
         }
     }
 }
 
 @Composable
 private fun TurnBadge(side: Side) {
-    val fill = Palette.PanelRaised
     Box(
         Modifier
             .size(42.dp)
             .clip(CircleShape)
-            .background(fill)
+            .background(Palette.PanelRaised)
             .border(1.dp, Palette.Hairline, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
@@ -125,17 +129,46 @@ private fun StatusChip(ui: BoardUi) {
     }
 }
 
-private fun primaryLine(ui: BoardUi): String = when (val status = ui.status) {
-    is GameStatus.Checkmate -> "${status.winner.label} wins by checkmate"
-    is GameStatus.Stalemate -> "Draw by stalemate"
-    is GameStatus.Draw -> "Draw · ${status.reason.label}"
-    is GameStatus.Check -> "${ui.side.label} to move"
-    GameStatus.InProgress -> "${ui.side.label} to move"
+@Composable
+private fun BackToLiveButton(onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (hovered) Palette.Accent.copy(alpha = 0.22f) else Color.Transparent)
+            .border(1.dp, Palette.Accent.copy(alpha = 0.55f), RoundedCornerShape(7.dp))
+            .hoverable(interaction)
+            .clickable(indication = null, interactionSource = interaction) { onClick() }
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+    ) {
+        Text(
+            text = "BACK TO LIVE",
+            style = AppType.sectionLabel.copy(color = Palette.Accent, fontSize = 8.5.sp, letterSpacing = 1.1.sp),
+        )
+    }
+}
+
+private fun primaryLine(ui: BoardUi): String = when {
+    ui.reviewing -> if (ui.reviewPly == 0) {
+        "Starting position"
+    } else {
+        "Reviewing · move ${(ui.reviewPly + 1) / 2}"
+    }
+    else -> when (val status = ui.status) {
+        is GameStatus.Checkmate -> "${status.winner.label} wins by checkmate"
+        is GameStatus.Stalemate -> "Draw by stalemate"
+        is GameStatus.Draw -> "Draw · ${status.reason.label}"
+        is GameStatus.Check -> "${ui.side.label} to move"
+        GameStatus.InProgress -> "${ui.side.label} to move"
+    }
 }
 
 private fun secondaryLine(ui: BoardUi): String = when {
+    ui.reviewing -> "← → to step · Esc resumes"
     ui.gameOver -> "Start a new game to play again"
     ui.thinking -> "Computer is thinking…"
+    ui.hintLoading -> "Engine is thinking…"
     ui.status is GameStatus.Check -> "King is in check"
     ui.mode == PlayMode.TWO_PLAYERS -> "Move ${ui.ply / 2 + 1}"
     ui.mode.computerSide == ui.side -> "Computer to move"
@@ -187,7 +220,6 @@ private fun CapturedRow(label: String, pieces: List<PieceType>, pieceSide: Side,
         } else {
             Row(
                 modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 pieces.take(14).forEach { type ->
@@ -217,11 +249,11 @@ private fun formatPawns(value: Double): String {
 // --------------------------------------------------------------- moves
 
 @Composable
-private fun MoveListCard(ui: BoardUi, modifier: Modifier = Modifier) {
+private fun MoveListCard(ui: BoardUi, session: ChessSession, modifier: Modifier = Modifier) {
     val listState = rememberLazyListState()
 
     LaunchedEffect(ui.ply) {
-        if (ui.rows.isNotEmpty()) listState.animateScrollToItem(ui.rows.lastIndex)
+        if (ui.rows.isNotEmpty() && !ui.reviewing) listState.animateScrollToItem(ui.rows.lastIndex)
     }
 
     PanelCard(modifier) {
@@ -245,11 +277,11 @@ private fun MoveListCard(ui: BoardUi, modifier: Modifier = Modifier) {
             } else {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     items(ui.rows, key = { it.number }) { row ->
-                        val isLast = row.number == ui.rows.last().number
                         MoveRowItem(
                             row = row,
-                            whiteActive = isLast && ui.ply % 2 == 1,
-                            blackActive = isLast && ui.ply % 2 == 0,
+                            livePly = if (ui.reviewing) -1 else ui.ply,
+                            cursorPly = ui.reviewPly,
+                            onSelect = session::reviewTo,
                         )
                     }
                 }
@@ -266,12 +298,13 @@ private fun MoveListCard(ui: BoardUi, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MoveRowItem(row: MoveRow, whiteActive: Boolean, blackActive: Boolean) {
+private fun MoveRowItem(row: MoveRow, livePly: Int, cursorPly: Int, onSelect: (Int) -> Unit) {
+    val rowHasCursor = cursorPly == row.whitePly || cursorPly == row.blackPly
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(if (whiteActive || blackActive) Palette.PanelRaised else Color.Transparent)
+            .background(if (rowHasCursor) Palette.PanelRaised else Color.Transparent)
             .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -280,16 +313,55 @@ private fun MoveRowItem(row: MoveRow, whiteActive: Boolean, blackActive: Boolean
             style = AppType.body.copy(fontFamily = MonoFamily, fontSize = 11.sp, color = Palette.TextMuted),
             modifier = Modifier.width(28.dp),
         )
-        Text(
-            text = row.white.orEmpty(),
-            style = AppType.san.copy(color = if (whiteActive) Palette.Accent else Palette.TextPrimary),
+        MoveCell(
+            san = row.white,
+            ply = row.whitePly,
+            isLive = row.whitePly == livePly,
+            isCursor = row.whitePly == cursorPly,
+            onSelect = onSelect,
             modifier = Modifier.width(74.dp),
         )
-        Text(
-            text = row.black.orEmpty(),
-            style = AppType.san.copy(color = if (blackActive) Palette.Accent else Palette.TextPrimary),
+        MoveCell(
+            san = row.black,
+            ply = row.blackPly,
+            isLive = row.blackPly == livePly,
+            isCursor = row.blackPly == cursorPly,
+            onSelect = onSelect,
         )
     }
+}
+
+@Composable
+private fun MoveCell(
+    san: String?,
+    ply: Int,
+    isLive: Boolean,
+    isCursor: Boolean,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (san == null || ply <= 0) {
+        Spacer(modifier)
+        return
+    }
+    val interaction = remember(ply) { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val color = when {
+        isCursor -> Palette.Accent
+        isLive -> Palette.Accent
+        hovered -> Palette.TextPrimary
+        else -> Palette.TextPrimary
+    }
+    Text(
+        text = san,
+        style = AppType.san.copy(color = color, fontWeight = if (isCursor) FontWeight.Bold else FontWeight.Medium),
+        maxLines = 1,
+        modifier = modifier
+            .clip(RoundedCornerShape(4.dp))
+            .hoverable(interaction)
+            .clickable(indication = null, interactionSource = interaction) { onSelect(ply) }
+            .padding(vertical = 2.dp),
+    )
 }
 
 // --------------------------------------------------------------- controls
@@ -306,7 +378,7 @@ private fun Controls(ui: BoardUi, session: ChessSession) {
         PanelButton(
             label = "Undo",
             onClick = session::undo,
-            enabled = ui.ply > 0,
+            enabled = ui.canUndo,
             modifier = Modifier.weight(1f),
         )
         PanelButton(
@@ -316,12 +388,28 @@ private fun Controls(ui: BoardUi, session: ChessSession) {
         )
     }
     Spacer(Modifier.height(8.dp))
-    PanelButton(
-        label = "Copy FEN",
-        onClick = session::copyFen,
-        height = 32.dp,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PanelButton(
+            label = if (ui.hintLoading) "Thinking…" else "Hint",
+            onClick = session::requestHint,
+            enabled = ui.canHint,
+            height = 32.dp,
+            modifier = Modifier.weight(1f),
+        )
+        PanelButton(
+            label = "FEN",
+            onClick = session::copyFen,
+            height = 32.dp,
+            modifier = Modifier.weight(0.8f),
+        )
+        PanelButton(
+            label = "PGN",
+            onClick = session::copyPgn,
+            enabled = ui.ply > 0,
+            height = 32.dp,
+            modifier = Modifier.weight(0.8f),
+        )
+    }
 }
 
 @Composable

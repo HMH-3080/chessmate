@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "dev.chessmate"
-version = "1.0.0"
+version = "1.1.0"
 
 kotlin {
     compilerOptions {
@@ -57,7 +57,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
             packageName = "ChessMate"
-            packageVersion = "1.0.0"
+            packageVersion = "1.1.0"
             description = "A chess game built with Compose Multiplatform"
             vendor = "dev.chessmate"
             linux {

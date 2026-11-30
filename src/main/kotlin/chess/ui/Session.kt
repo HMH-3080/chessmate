@@ -3,6 +3,7 @@ package chess.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import chess.ai.Engine
 import chess.engine.Color
 import chess.engine.Move
 import chess.engine.P
@@ -12,6 +13,7 @@ import chess.game.Game
 import chess.game.GameStatus
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
+import java.util.prefs.Preferences
 
 enum class PlayMode(val label: String, val computerSide: Color?) {
     TWO_PLAYERS("Pass & play", null),
@@ -19,9 +21,24 @@ enum class PlayMode(val label: String, val computerSide: Color?) {
     VS_COMPUTER_WHITE("You: Black", Color.WHITE),
 }
 
-data class MoveRow(val number: Int, val white: String?, val black: String?)
+data class MoveRow(
+    val number: Int,
+    val white: String?,
+    val black: String?,
+    val whitePly: Int,
+    val blackPly: Int,
+)
 
 data class PromotionChoice(val from: Int, val to: Int, val side: Color)
+
+/** User preferences, persisted between sessions where the platform allows it. */
+data class Settings(
+    val theme: BoardTheme = BoardTheme.SAGE,
+    val coordinates: Boolean = true,
+    val moveHints: Boolean = true,
+    val lastMoveHighlight: Boolean = true,
+    val difficulty: Engine.Difficulty = Engine.Difficulty.NORMAL,
+)
 
 /** Immutable snapshot the UI renders from. */
 data class BoardUi(
@@ -31,6 +48,7 @@ data class BoardUi(
     val targets: List<Move>,
     val lastFrom: Int,
     val lastTo: Int,
+    val lastIsCastle: Boolean,
     val checkSquare: Int,
     val status: GameStatus,
     val mode: PlayMode,
@@ -44,16 +62,26 @@ data class BoardUi(
     val materialDiff: Int,
     val fen: String,
     val ply: Int,
+    val reviewPly: Int,
+    val hint: Move?,
+    val hintLoading: Boolean,
+    val settings: Settings,
 ) {
     val targetSquares: Set<Int> = targets.mapTo(LinkedHashSet()) { it.to }
     val humanSide: Color? = mode.computerSide?.opponent
     val gameOver: Boolean = status.isOver
     val materialPawns: Double = materialDiff / 100.0
+    val reviewing: Boolean get() = reviewPly >= 0
+    val canUndo: Boolean get() = ply > 0
+    val canHint: Boolean
+        get() = !gameOver && !thinking && promotion == null && !reviewing &&
+            (mode.computerSide == null || mode.computerSide != side)
+    val displayMoveNumber: Int get() = (reviewPly.takeIf { it >= 0 } ?: ply) / 2 + 1
 }
 
 /**
- * Owns the game, selection and AI scheduling state. Every mutation rebuilds an immutable
- * [BoardUi] so Compose only ever draws a consistent snapshot.
+ * Owns the game, selection, review cursor and AI scheduling state. Every mutation rebuilds an
+ * immutable [BoardUi] so Compose only ever draws a consistent snapshot.
  */
 class ChessSession(private val startFen: String = Position.START_FEN) {
 
@@ -66,6 +94,10 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
     private var mode = PlayMode.TWO_PLAYERS
     private var thinking = false
     private var notice: String? = null
+    private var review: Int? = null
+    private var hint: Move? = null
+    private var hintLoading = false
+    private var settings = SettingsStore.load()
 
     var ui by mutableStateOf(snapshot())
         private set
@@ -76,12 +108,14 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
             return !game.status.isOver && game.position.side == cpu
         }
 
+    val difficulty: Engine.Difficulty get() = settings.difficulty
+
     fun currentPosition(): Position = game.position.copy()
 
     // ------------------------------------------------------------- interaction
 
     fun tapSquare(sq: Int) {
-        if (game.status.isOver || promotion != null || thinking) return
+        if (game.status.isOver || promotion != null || thinking || review != null) return
         val sideToMove = game.position.side
         if (mode.computerSide == sideToMove) return
 
@@ -132,6 +166,9 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
         promotion = null
         thinking = false
         notice = null
+        review = null
+        hint = null
+        hintLoading = false
         refresh()
     }
 
@@ -147,6 +184,8 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
         candidates = emptyList()
         promotion = null
         thinking = false
+        review = null
+        hint = null
         refresh()
     }
 
@@ -160,6 +199,7 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
         flipped = value == PlayMode.VS_COMPUTER_WHITE
         selection = -1
         candidates = emptyList()
+        hint = null
         refresh()
     }
 
@@ -176,11 +216,83 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
         refresh()
     }
 
+    // ------------------------------------------------------------------ review
+
+    /** Jump to the position after [ply] moves; `ply >= history.size` returns to the live game. */
+    fun reviewTo(ply: Int) {
+        val live = game.history.size
+        review = when {
+            live == 0 -> null
+            ply <= 0 -> 0
+            ply >= live -> null
+            else -> ply
+        }
+        selection = -1
+        candidates = emptyList()
+        hint = null
+        promotion = null
+        refresh()
+    }
+
+    fun stepBack() {
+        if (game.history.isEmpty()) return
+        reviewTo((review ?: game.history.size) - 1)
+    }
+
+    fun stepForward() {
+        val current = review ?: return
+        reviewTo(current + 1)
+    }
+
+    fun reviewStart() {
+        if (game.history.isEmpty()) return
+        reviewTo(0)
+    }
+
+    fun exitReview() {
+        if (review == null) return
+        review = null
+        refresh()
+    }
+
+    // -------------------------------------------------------------------- hint
+
+    fun requestHint() {
+        val current = ui
+        if (!current.canHint || hintLoading) return
+        hintLoading = true
+        hint = null
+        refresh()
+    }
+
+    fun showHint(move: Move?) {
+        hintLoading = false
+        hint = move
+        refresh()
+    }
+
+    // ---------------------------------------------------------------- settings
+
+    fun updateSettings(transform: (Settings) -> Settings) {
+        settings = transform(settings)
+        SettingsStore.save(settings)
+        refresh()
+    }
+
+    // ------------------------------------------------------------------ export
+
     fun copyFen() {
-        notice = runCatching {
-            val text = StringSelection(game.fen())
-            Toolkit.getDefaultToolkit().systemClipboard.setContents(text, text)
-        }.fold(onSuccess = { "FEN copied to clipboard" }, onFailure = { "Clipboard unavailable" })
+        val reviewing = review
+        val text = if (reviewing == null) game.fen() else game.positionAt(reviewing).toFen()
+        notice = copyToClipboard(text, "FEN copied to clipboard")
+        refresh()
+    }
+
+    fun copyPgn() {
+        notice = when {
+            game.history.isEmpty() -> "No moves to copy yet"
+            else -> copyToClipboard(game.toPgn(), "PGN copied to clipboard")
+        }
         refresh()
     }
 
@@ -190,6 +302,11 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
         refresh()
     }
 
+    private fun copyToClipboard(text: String, success: String): String = runCatching {
+        val transferable = StringSelection(text)
+        Toolkit.getDefaultToolkit().systemClipboard.setContents(transferable, transferable)
+    }.fold(onSuccess = { success }, onFailure = { "Clipboard unavailable" })
+
     // ------------------------------------------------------------------ internals
 
     private fun apply(move: Move) {
@@ -198,6 +315,8 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
             selection = -1
             candidates = emptyList()
             promotion = null
+            hint = null
+            review = null
         }
         refresh()
     }
@@ -207,15 +326,21 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
     }
 
     private fun snapshot(): BoardUi {
-        val position = game.position
+        val live = game.history.size
+        val reviewPly = review ?: -1
+        val displayPly = if (reviewPly >= 0) reviewPly else live
+        val position = if (reviewPly >= 0) game.positionAt(reviewPly) else game.position
+        val displayMove = if (reviewPly > 0) game.history[reviewPly - 1].move else lastMove?.takeIf { reviewPly < 0 }
         val checkSquare = if (position.inCheck(position.side)) position.kingSquare(position.side) else -1
+
         return BoardUi(
             cells = position.board.toList(),
             side = position.side,
             selected = selection,
             targets = candidates,
-            lastFrom = lastMove?.from ?: -1,
-            lastTo = lastMove?.to ?: -1,
+            lastFrom = displayMove?.from ?: -1,
+            lastTo = displayMove?.to ?: -1,
+            lastIsCastle = displayMove?.isCastle == true,
             checkSquare = checkSquare,
             status = game.status,
             mode = mode,
@@ -224,11 +349,15 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
             notice = notice,
             promotion = promotion,
             rows = buildRows(),
-            capturedByWhite = game.capturesByWhite(),
-            capturedByBlack = game.capturesByBlack(),
+            capturedByWhite = game.capturesByWhite(displayPly),
+            capturedByBlack = game.capturesByBlack(displayPly),
             materialDiff = position.materialBalance(),
-            fen = game.fen(),
-            ply = game.plyCount,
+            fen = position.toFen(),
+            ply = live,
+            reviewPly = reviewPly,
+            hint = hint,
+            hintLoading = hintLoading,
+            settings = settings,
         )
     }
 
@@ -241,9 +370,41 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
                 number = index / 2 + 1,
                 white = history[index].san,
                 black = history.getOrNull(index + 1)?.san,
+                whitePly = index + 1,
+                blackPly = if (index + 1 < history.size) index + 2 else -1,
             )
             index += 2
         }
         return rows
+    }
+}
+
+/** Best-effort persistence: read-only homes simply fall back to defaults. */
+private object SettingsStore {
+    private const val NODE = "dev/chessmate"
+
+    fun load(): Settings = runCatching {
+        val prefs = Preferences.userRoot().node(NODE)
+        Settings(
+            theme = BoardTheme.entries.firstOrNull { it.name == prefs.get("theme", "") } ?: BoardTheme.SAGE,
+            coordinates = prefs.getBoolean("coordinates", true),
+            moveHints = prefs.getBoolean("hints", true),
+            lastMoveHighlight = prefs.getBoolean("lastMove", true),
+            difficulty = Engine.Difficulty.entries
+                .firstOrNull { it.name == prefs.get("difficulty", "") } ?: Engine.Difficulty.NORMAL,
+        )
+    }.getOrDefault(Settings())
+
+    fun save(settings: Settings) {
+        runCatching {
+            Preferences.userRoot().node(NODE).apply {
+                put("theme", settings.theme.name)
+                putBoolean("coordinates", settings.coordinates)
+                putBoolean("hints", settings.moveHints)
+                putBoolean("lastMove", settings.lastMoveHighlight)
+                put("difficulty", settings.difficulty.name)
+                flush()
+            }
+        }
     }
 }

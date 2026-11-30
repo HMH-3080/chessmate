@@ -7,6 +7,11 @@ import chess.engine.PieceType
 import chess.engine.Position
 import chess.engine.Undo
 import chess.engine.san
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val PGN_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy.MM.dd", Locale.US)
 
 enum class DrawReason(val label: String) {
     FIFTY_MOVE("Fifty-move rule"),
@@ -120,12 +125,53 @@ class Game(val startFen: String = Position.START_FEN) {
 
     fun fen(): String = position.toFen()
 
+    /** The position after [ply] moves (0 = the starting position), rebuilt from the move list. */
+    fun positionAt(ply: Int): Position {
+        require(ply in 0..entries.size) { "ply $ply out of range 0..${entries.size}" }
+        val rebuilt = Position.fromFen(startFen)
+        for (index in 0 until ply) rebuilt.makeMove(entries[index].move)
+        return rebuilt
+    }
+
+    /** Result token for PGN: `1-0`, `0-1`, `1/2-1/2` or `*` while the game is running. */
+    fun resultToken(): String = when (val current = status) {
+        is GameStatus.Checkmate -> if (current.winner == Color.WHITE) "1-0" else "0-1"
+        is GameStatus.Draw, GameStatus.Stalemate -> "1/2-1/2"
+        else -> "*"
+    }
+
+    /** Portable Game Notation for the moves played so far. */
+    fun toPgn(): String = buildString {
+        val result = resultToken()
+        append("[Event \"Casual game\"]\n")
+        append("[Site \"Chessmate\"]\n")
+        append("[Date \"${LocalDate.now().format(PGN_DATE)}\"]\n")
+        append("[Round \"-\"]\n")
+        append("[White \"Player 1\"]\n")
+        append("[Black \"Player 2\"]\n")
+        append("[Result \"$result\"]\n")
+        append('\n')
+
+        var line = StringBuilder()
+        entries.forEachIndexed { index, entry ->
+            if (index % 2 == 0) line.append(index / 2 + 1).append(". ")
+            line.append(entry.san).append(' ')
+            if (line.length >= 72) {
+                append(line.toString().trimEnd()).append('\n')
+                line = StringBuilder()
+            }
+        }
+        line.append(result)
+        append(line.toString().trimEnd()).append('\n')
+    }
+
     /** Pieces captured by white, then by black (for the material tray). */
-    fun capturesByWhite(): List<PieceType> = captures(moverBlack = false)
+    fun capturesByWhite(upTo: Int = entries.size): List<PieceType> = captures(moverBlack = false, upTo = upTo)
 
-    fun capturesByBlack(): List<PieceType> = captures(moverBlack = true)
+    fun capturesByBlack(upTo: Int = entries.size): List<PieceType> = captures(moverBlack = true, upTo = upTo)
 
-    private fun captures(moverBlack: Boolean): List<PieceType> = entries
+    private fun captures(moverBlack: Boolean, upTo: Int): List<PieceType> = entries
+        .subList(0, upTo.coerceIn(0, entries.size))
         .filter { it.move.captured != 0 }
         .filter { (P.color(it.move.captured) == Color.BLACK) == !moverBlack }
         .map { P.type(it.move.captured) }

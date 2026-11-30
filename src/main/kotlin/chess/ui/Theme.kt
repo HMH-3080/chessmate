@@ -39,6 +39,14 @@ object Palette {
 }
 
 // Generic families resolve through the platform font manager (DejaVu / Adwaita on Linux).
+/** Board palettes. Light squares stay light and dark squares mid-tone in every theme, so the
+ *  shared [Palette.InkOnLight] / [Palette.InkOnDark] ink colours remain readable. */
+enum class BoardTheme(val label: String, val light: Color, val dark: Color) {
+    SAGE("Sage", Color(0xFFE8E0CB), Color(0xFF6E8A76)),
+    WALNUT("Walnut", Color(0xFFF0D9B5), Color(0xFFB58863)),
+    SLATE("Slate", Color(0xFFDDE4E7), Color(0xFF5C7183)),
+}
+
 val DisplayFamily = FontFamily.Serif
 val BodyFamily = FontFamily.SansSerif
 val MonoFamily = FontFamily.Monospace

@@ -32,3 +32,24 @@ class EngineTest {
         assertTrue(Engine.bestMove(checkmated, timeMs = 200, maxDepth = 2) == null)
     }
 }
+
+class DifficultyTest {
+    @Test
+    fun `every difficulty returns a legal move`() {
+        chess.ai.Engine.Difficulty.entries.forEach { level ->
+            val start = chess.engine.Position.start()
+            val move = kotlin.test.assertNotNull(chess.ai.Engine.bestMove(start, level), "no move for $level")
+            kotlin.test.assertTrue(
+                chess.engine.Position.start().generateLegalMoves().any { it.sameAs(move) },
+                "illegal move for $level: ${move.uci()}",
+            )
+        }
+    }
+
+    @Test
+    fun `search handles a tactical position with promotions`() {
+        val position = chess.engine.Position.fromFen("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8")
+        val move = kotlin.test.assertNotNull(chess.ai.Engine.bestMove(position, timeMs = 700, maxDepth = 4))
+        kotlin.test.assertTrue(position.generateLegalMoves().any { it.sameAs(move) })
+    }
+}
