@@ -1,0 +1,12 @@
+# Gradle
+.gradle/
+.gradle-home/
+build/
+
+# IDE
+.idea/
+*.iml
+.kotlin/
+
+# Local scratch
+.scratch/
