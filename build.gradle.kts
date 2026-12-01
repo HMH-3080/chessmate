@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "dev.chessmate"
-version = "1.3.0"
+version = "1.3.1"
 
 kotlin {
     compilerOptions {
@@ -32,8 +32,12 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // Hermetic: never read or write the user's preferences, never make noise, and keep Skiko's
+    // extracted natives inside the build directory (works with a read-only home).
     systemProperty("chess.noPrefs", "true")
     systemProperty("chess.noSound", "true")
+    systemProperty("skiko.data.path", layout.buildDirectory.dir("skiko-test").get().asFile.absolutePath)
+    systemProperty("java.awt.headless", "true")
     testLogging {
         events("passed", "failed", "skipped")
         showStandardStreams = false
@@ -61,7 +65,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
             packageName = "ChessMate"
-            packageVersion = "1.3.0"
+            packageVersion = "1.3.1"
             description = "A chess game built with Compose Multiplatform"
             vendor = "dev.chessmate"
             linux {

@@ -410,8 +410,29 @@ internal fun SettingsOverlay(session: ChessSession, onClose: () -> Unit) {
             ToggleRow("Last move highlight", settings.lastMoveHighlight) { value ->
                 session.updateSettings { it.copy(lastMoveHighlight = value) }
             }
-            ToggleRow("Sound effects", settings.sound) { value ->
-                session.updateSettings { it.copy(sound = value) }
+            var soundProblem by remember { mutableStateOf<String?>(null) }
+            ToggleRow(
+                label = "Sound effects",
+                checked = settings.sound,
+                onChange = { value -> session.updateSettings { it.copy(sound = value) } },
+                action = {
+                    GhostButton("Test") {
+                        val played = Sounds.playNow(SoundEvent.CAPTURE)
+                        soundProblem = if (played) null else Sounds.lastError ?: "No audio device"
+                    }
+                },
+            )
+            if (!settings.sound) {
+                Text(
+                    "Sound is switched off.",
+                    style = AppType.body.copy(fontSize = 10.5.sp, color = chrome().textMuted),
+                )
+            }
+            soundProblem?.let { problem ->
+                Text(
+                    "Audio unavailable — $problem",
+                    style = AppType.body.copy(fontSize = 10.5.sp, color = chrome().danger),
+                )
             }
 
             Spacer(Modifier.height(18.dp))
@@ -502,7 +523,12 @@ private fun SettingChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun ToggleRow(
+    label: String,
+    checked: Boolean,
+    action: (@Composable () -> Unit)? = null,
+    onChange: (Boolean) -> Unit,
+) {
     val knob by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
         animationSpec = tween(140),
@@ -522,6 +548,10 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
             style = AppType.body.copy(fontSize = 12.sp, color = chrome().textPrimary),
         )
         Spacer(Modifier.weight(1f))
+        if (action != null) {
+            action()
+            Spacer(Modifier.width(12.dp))
+        }
         Box(
             Modifier
                 .width(38.dp)

@@ -8,7 +8,7 @@
 
 | Kotlin | Compose Multiplatform | Gradle | JVM target | Tests |
 |:--|:--|:--|:--|:--|
-| 2.3.21 | 1.12.2 | 8.14.4 (wrapper) | 21+ | 57 passing |
+| 2.3.21 | 1.12.2 | 8.14.4 (wrapper) | 21+ | 59 passing |
 
 Chessmate plays a full game of chess under FIDE rules — castling, en passant, promotion, check,
 checkmate, stalemate and the three drawing rules — with a clean board, an algebraic move list you
@@ -54,7 +54,9 @@ claim rather than a demo.
   remembered between sessions.
 - **Export.** Copy the current position as FEN, or the whole game as PGN.
 - **Sound, synthesised rather than shipped.** Distinct cues for a quiet move, a capture, castling,
-  check, promotion, a win and a draw — generated as PCM at runtime, with a switch to mute them.
+  check, promotion, a win and a draw — generated as PCM at runtime, with a switch to mute them and a
+  **Test** button that reports the reason if no audio device can be opened. The move effects are
+  deliberately bright: a purely low knock is inaudible on laptop speakers.
 - **No chess dependencies.** Engine, rules, notation and UI are all first-party Kotlin; the only
   third-party code is Compose itself.
 - **Tested headlessly.** 47 tests cover rules, search and UI state; the UI renders itself to PNG
@@ -83,7 +85,7 @@ To build a single self-contained jar and run it without Gradle:
 
 ```bash
 ./gradlew packageUberJarForCurrentOS
-java -jar build/compose/jars/ChessMate-linux-x64-1.3.0.jar
+java -jar build/compose/jars/ChessMate-linux-x64-1.3.1.jar
 ```
 
 ## Controls
@@ -162,10 +164,13 @@ A few decisions worth calling out:
   why flipping costs nothing.
 - **Immutable UI snapshots.** `ChessSession` mutates the game and rebuilds a `BoardUi` value, so
   Compose renders a consistent state and the UI holds no rules logic of its own.
-- **Sound without audio files.** Each effect is a short PCM buffer built from decaying sines plus
-  filtered noise, rendered on first use and written to one persistent output line on a daemon
-  thread. Playback never blocks the UI, identical events still retrigger via a sequence number, and
-  a machine without an audio device simply turns sound off instead of failing.
+- **Sound without audio files.** Each effect is a short PCM buffer: a high-passed noise click for the
+  board contact, a pitched body for weight, and a filtered envelope on top. The click carries most
+  of the energy above 800 Hz on purpose — small speakers cannot reproduce a 190 Hz thump, which is
+  exactly why the first version was inaudible. Buffers are rendered on first use and written to one
+  persistent output line on a daemon thread, so playback never blocks the UI; identical events
+  retrigger via a sequence number, and a missing audio device disables sound with a visible reason
+  instead of failing silently.
 - **One colour system, four looks.** A `Chrome` value (panels, text, accent, page gradient) is
   provided through a `CompositionLocal` derived from the selected board theme, so the whole UI —
   not just the board — switches between the dark-green and glass styles. The glass look is built
@@ -182,7 +187,7 @@ A few decisions worth calling out:
 ./gradlew test
 ```
 
-**57 tests, no failures.** The most important are the perft tests: they count every leaf of the
+**59 tests, no failures.** The most important are the perft tests: they count every leaf of the
 legal move tree and compare against the known values from the Chess Programming Wiki. A single
 mistake in castling rights, en passant or pin detection changes these numbers.
 
@@ -214,6 +219,8 @@ And the higher layers:
 - only the Glass theme is translucent, and its light squares stay brighter than its dark ones
 - every effect synthesises well-formed, audible 16-bit PCM of the expected length, and the cues
   asked for by moves, captures, castling, checks, promotions and checkmate are all correct
+- playing a move in a real composition asks the sound layer for the right effect, and a capture
+  asks for the capture sound — the app-to-audio wiring is covered, not just the synthesis
 - stepping with `←` `→` clamps at both ends and returns to the live game
 - hints produce a legal move, clear when you play, and are unavailable on the computer's turn
 - settings changes reach the UI snapshot; every difficulty returns a legal move
