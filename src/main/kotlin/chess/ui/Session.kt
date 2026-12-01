@@ -31,6 +31,9 @@ data class MoveRow(
 
 data class PromotionChoice(val from: Int, val to: Int, val side: Color)
 
+/** A sound to play, tagged with a sequence number so identical events retrigger. */
+data class SoundCue(val event: SoundEvent, val id: Int)
+
 /** User preferences, persisted between sessions where the platform allows it. */
 data class Settings(
     val theme: BoardTheme = BoardTheme.SAGE,
@@ -38,6 +41,7 @@ data class Settings(
     val moveHints: Boolean = true,
     val lastMoveHighlight: Boolean = true,
     val difficulty: Engine.Difficulty = Engine.Difficulty.NORMAL,
+    val sound: Boolean = true,
 )
 
 /** Immutable snapshot the UI renders from. */
@@ -66,6 +70,7 @@ data class BoardUi(
     val hint: Move?,
     val hintLoading: Boolean,
     val settings: Settings,
+    val soundCue: SoundCue?,
 ) {
     val targetSquares: Set<Int> = targets.mapTo(LinkedHashSet()) { it.to }
     val humanSide: Color? = mode.computerSide?.opponent
@@ -98,6 +103,8 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
     private var hint: Move? = null
     private var hintLoading = false
     private var settings = SettingsStore.load()
+    private var soundCue: SoundCue? = null
+    private var soundSequence = 0
 
     var ui by mutableStateOf(snapshot())
         private set
@@ -186,6 +193,7 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
         thinking = false
         review = null
         hint = null
+        emit(SoundEvent.MOVE)
         refresh()
     }
 
@@ -211,7 +219,10 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
     fun applyComputerMove(move: Move?) {
         thinking = false
         if (move != null && !game.status.isOver && game.position.side == mode.computerSide) {
-            if (game.play(move)) lastMove = game.history.lastOrNull()?.move
+            if (game.play(move)) {
+                lastMove = game.history.lastOrNull()?.move
+                emit(cueFor(move))
+            }
         }
         refresh()
     }
@@ -317,8 +328,26 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
             promotion = null
             hint = null
             review = null
+            emit(cueFor(move))
         }
         refresh()
+    }
+
+    /** Picks the most meaningful sound for the move that was just played. */
+    private fun cueFor(move: Move): SoundEvent = when (val current = game.status) {
+        is GameStatus.Checkmate -> SoundEvent.GAME_END
+        is GameStatus.Draw, GameStatus.Stalemate -> SoundEvent.DRAW
+        is GameStatus.Check -> SoundEvent.CHECK
+        else -> when {
+            move.promotion != null -> SoundEvent.PROMOTE
+            move.captured != 0 -> SoundEvent.CAPTURE
+            move.isCastle -> SoundEvent.CASTLE
+            else -> SoundEvent.MOVE
+        }
+    }
+
+    private fun emit(event: SoundEvent) {
+        soundCue = SoundCue(event, ++soundSequence)
     }
 
     private fun refresh() {
@@ -358,6 +387,7 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
             hint = hint,
             hintLoading = hintLoading,
             settings = settings,
+            soundCue = soundCue,
         )
     }
 
@@ -397,6 +427,7 @@ private object SettingsStore {
             lastMoveHighlight = prefs.getBoolean("lastMove", true),
             difficulty = Engine.Difficulty.entries
                 .firstOrNull { it.name == prefs.get("difficulty", "") } ?: Engine.Difficulty.NORMAL,
+            sound = prefs.getBoolean("sound", true),
         )
     }.getOrDefault(Settings())
 
@@ -409,6 +440,7 @@ private object SettingsStore {
                 putBoolean("hints", settings.moveHints)
                 putBoolean("lastMove", settings.lastMoveHighlight)
                 put("difficulty", settings.difficulty.name)
+                putBoolean("sound", settings.sound)
                 flush()
             }
         }

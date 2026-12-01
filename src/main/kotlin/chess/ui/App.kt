@@ -89,6 +89,12 @@ fun App(session: ChessSession = remember { ChessSession() }) {
         }
     }
 
+    // Sound effects are driven by a cue stamped with a sequence number.
+    LaunchedEffect(ui.soundCue) {
+        val cue = ui.soundCue
+        if (cue != null) Sounds.play(cue.event, enabled = ui.settings.sound)
+    }
+
     LaunchedEffect(ui.notice) {
         if (ui.notice != null) {
             delay(1900)
@@ -403,6 +409,9 @@ internal fun SettingsOverlay(session: ChessSession, onClose: () -> Unit) {
             }
             ToggleRow("Last move highlight", settings.lastMoveHighlight) { value ->
                 session.updateSettings { it.copy(lastMoveHighlight = value) }
+            }
+            ToggleRow("Sound effects", settings.sound) { value ->
+                session.updateSettings { it.copy(sound = value) }
             }
 
             Spacer(Modifier.height(18.dp))

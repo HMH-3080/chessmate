@@ -8,7 +8,7 @@
 
 | Kotlin | Compose Multiplatform | Gradle | JVM target | Tests |
 |:--|:--|:--|:--|:--|
-| 2.3.21 | 1.12.2 | 8.14.4 (wrapper) | 21+ | 49 passing |
+| 2.3.21 | 1.12.2 | 8.14.4 (wrapper) | 21+ | 57 passing |
 
 Chessmate plays a full game of chess under FIDE rules — castling, en passant, promotion, check,
 checkmate, stalemate and the three drawing rules — with a clean board, an algebraic move list you
@@ -53,6 +53,8 @@ claim rather than a demo.
   the whole interface — plus toggles for coordinates, move hints and the last-move highlight,
   remembered between sessions.
 - **Export.** Copy the current position as FEN, or the whole game as PGN.
+- **Sound, synthesised rather than shipped.** Distinct cues for a quiet move, a capture, castling,
+  check, promotion, a win and a draw — generated as PCM at runtime, with a switch to mute them.
 - **No chess dependencies.** Engine, rules, notation and UI are all first-party Kotlin; the only
   third-party code is Compose itself.
 - **Tested headlessly.** 47 tests cover rules, search and UI state; the UI renders itself to PNG
@@ -81,7 +83,7 @@ To build a single self-contained jar and run it without Gradle:
 
 ```bash
 ./gradlew packageUberJarForCurrentOS
-java -jar build/compose/jars/ChessMate-linux-x64-1.2.0.jar
+java -jar build/compose/jars/ChessMate-linux-x64-1.3.0.jar
 ```
 
 ## Controls
@@ -102,8 +104,8 @@ java -jar build/compose/jars/ChessMate-linux-x64-1.2.0.jar
 | Choose an opponent | **Pass & play** / **You: White** / **You: Black** | — |
 
 When a pawn reaches the back rank, a picker appears offering queen, rook, bishop or knight.
-Settings cover the board theme (Sage, Walnut, Slate, Glass), computer strength and three display
-toggles.
+Settings cover the board theme (Sage, Walnut, Slate, Glass), computer strength, three display
+toggles and sound effects.
 
 ## Screenshots
 
@@ -160,6 +162,10 @@ A few decisions worth calling out:
   why flipping costs nothing.
 - **Immutable UI snapshots.** `ChessSession` mutates the game and rebuilds a `BoardUi` value, so
   Compose renders a consistent state and the UI holds no rules logic of its own.
+- **Sound without audio files.** Each effect is a short PCM buffer built from decaying sines plus
+  filtered noise, rendered on first use and written to one persistent output line on a daemon
+  thread. Playback never blocks the UI, identical events still retrigger via a sequence number, and
+  a machine without an audio device simply turns sound off instead of failing.
 - **One colour system, four looks.** A `Chrome` value (panels, text, accent, page gradient) is
   provided through a `CompositionLocal` derived from the selected board theme, so the whole UI —
   not just the board — switches between the dark-green and glass styles. The glass look is built
@@ -176,7 +182,7 @@ A few decisions worth calling out:
 ./gradlew test
 ```
 
-**49 tests, no failures.** The most important are the perft tests: they count every leaf of the
+**57 tests, no failures.** The most important are the perft tests: they count every leaf of the
 legal move tree and compare against the known values from the Chess Programming Wiki. A single
 mistake in castling rights, en passant or pin detection changes these numbers.
 
@@ -206,6 +212,8 @@ And the higher layers:
 - PGN export contains the move list and the right result token (`1-0`, `0-1`, `*`)
 - review mode shows the historical position, blocks input, and keeps captured material in step
 - only the Glass theme is translucent, and its light squares stay brighter than its dark ones
+- every effect synthesises well-formed, audible 16-bit PCM of the expected length, and the cues
+  asked for by moves, captures, castling, checks, promotions and checkmate are all correct
 - stepping with `←` `→` clamps at both ends and returns to the live game
 - hints produce a legal move, clear when you play, and are unavailable on the computer's turn
 - settings changes reach the UI snapshot; every difficulty returns a legal move

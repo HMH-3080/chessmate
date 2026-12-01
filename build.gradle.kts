@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "dev.chessmate"
-version = "1.2.0"
+version = "1.3.0"
 
 kotlin {
     compilerOptions {
@@ -33,6 +33,7 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
     systemProperty("chess.noPrefs", "true")
+    systemProperty("chess.noSound", "true")
     testLogging {
         events("passed", "failed", "skipped")
         showStandardStreams = false
@@ -50,6 +51,7 @@ tasks.register<JavaExec>("screenshot") {
     systemProperty("skiko.data.path", layout.buildDirectory.dir("skiko").get().asFile.absolutePath)
     systemProperty("java.awt.headless", "true")
     systemProperty("chess.noPrefs", "true")
+    systemProperty("chess.noSound", "true")
 }
 
 compose.desktop {
@@ -59,7 +61,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
             packageName = "ChessMate"
-            packageVersion = "1.2.0"
+            packageVersion = "1.3.0"
             description = "A chess game built with Compose Multiplatform"
             vendor = "dev.chessmate"
             linux {
