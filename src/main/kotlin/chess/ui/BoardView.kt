@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -51,6 +52,7 @@ fun BoardView(
     onSquareTap: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = chrome()
     val measurer = rememberTextMeasurer()
     val slide = remember { Animatable(1f) }
     var previousPly by remember { mutableIntStateOf(ui.ply) }
@@ -72,7 +74,14 @@ fun BoardView(
             Modifier
                 .size(side)
                 .shadow(34.dp, RoundedCornerShape(20.dp), clip = false)
-                .background(Palette.Frame, RoundedCornerShape(20.dp))
+                .background(colors.frame, RoundedCornerShape(20.dp))
+                .then(
+                    if (colors.glass) {
+                        Modifier.border(1.dp, colors.hairline, RoundedCornerShape(20.dp))
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(11.dp),
         ) {
             Canvas(
@@ -89,17 +98,19 @@ fun BoardView(
                         }
                     },
             ) {
-                drawBoard(ui, measurer, slide.value)
+                drawBoard(ui, measurer, slide.value, colors)
             }
         }
     }
 }
 
-private fun DrawScope.drawBoard(ui: BoardUi, measurer: TextMeasurer, progress: Float) {
+private fun DrawScope.drawBoard(ui: BoardUi, measurer: TextMeasurer, progress: Float, chrome: Chrome) {
     val cell = size.width / 8f
     val flipped = ui.flipped
     val lightColor = ui.settings.theme.light
     val darkColor = ui.settings.theme.dark
+    val inkLight = ui.settings.theme.inkLight
+    val inkDark = ui.settings.theme.inkDark
 
     fun topLeftOf(square: Int): Offset {
         val file = square and 7
@@ -125,12 +136,23 @@ private fun DrawScope.drawBoard(ui: BoardUi, measurer: TextMeasurer, progress: F
         }
     }
 
+    // Frosted glass catches the light across the pane.
+    if (ui.settings.theme.glass) {
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0x1FFFFFFF), Color(0x00FFFFFF), Color(0x14FFFFFF)),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height),
+            ),
+        )
+    }
+
     // Last-move trail.
     if (ui.settings.lastMoveHighlight) {
         for (square in intArrayOf(ui.lastFrom, ui.lastTo)) {
             if (square < 0) continue
             drawRect(
-                color = Palette.Accent.copy(alpha = 0.22f),
+                color = chrome.accent.copy(alpha = 0.22f),
                 topLeft = topLeftOf(square),
                 size = Size(cell, cell),
             )
@@ -141,13 +163,13 @@ private fun DrawScope.drawBoard(ui: BoardUi, measurer: TextMeasurer, progress: F
     if (ui.checkSquare >= 0) {
         val center = centerOf(ui.checkSquare)
         drawRect(
-            color = Palette.Danger.copy(alpha = 0.18f),
+            color = chrome.danger.copy(alpha = 0.18f),
             topLeft = topLeftOf(ui.checkSquare),
             size = Size(cell, cell),
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Palette.Danger.copy(alpha = 0.80f), Palette.Danger.copy(alpha = 0f)),
+                colors = listOf(chrome.danger.copy(alpha = 0.80f), chrome.danger.copy(alpha = 0f)),
                 center = center,
                 radius = cell * 0.72f,
             ),
@@ -159,10 +181,10 @@ private fun DrawScope.drawBoard(ui: BoardUi, measurer: TextMeasurer, progress: F
     // Selected square.
     if (ui.selected >= 0) {
         val corner = topLeftOf(ui.selected)
-        drawRect(Palette.Accent.copy(alpha = 0.24f), corner, Size(cell, cell))
+        drawRect(chrome.accent.copy(alpha = 0.24f), corner, Size(cell, cell))
         val inset = cell * 0.04f
         drawRoundRect(
-            color = Palette.Accent,
+            color = chrome.accent,
             topLeft = corner + Offset(inset, inset),
             size = Size(cell - inset * 2, cell - inset * 2),
             cornerRadius = CornerRadius(cell * 0.06f),
@@ -215,7 +237,7 @@ private fun DrawScope.drawBoard(ui: BoardUi, measurer: TextMeasurer, progress: F
     if (ui.settings.moveHints) {
         for (square in ui.targetSquares) {
             val center = centerOf(square)
-            val ink = if (isLight(square)) Palette.InkOnLight else Palette.InkOnDark
+            val ink = if (isLight(square)) inkLight else inkDark
             if (ui.cells[square] == 0) {
                 drawCircle(color = ink.copy(alpha = 0.34f), radius = cell * 0.118f, center = center)
             } else {
@@ -231,7 +253,7 @@ private fun DrawScope.drawBoard(ui: BoardUi, measurer: TextMeasurer, progress: F
 
     // Engine suggestion.
     ui.hint?.let { move ->
-        drawArrow(centerOf(move.from), centerOf(move.to), Palette.Accent.copy(alpha = 0.85f), cell)
+        drawArrow(centerOf(move.from), centerOf(move.to), chrome.accent.copy(alpha = 0.85f), cell)
     }
 
     // Coordinates inside the edge squares.
@@ -248,8 +270,8 @@ private fun DrawScope.drawBoard(ui: BoardUi, measurer: TextMeasurer, progress: F
                 text = fileChar(square).uppercaseChar().toString(),
                 topLeft = Offset(col * cell + cell * 0.06f, 7 * cell + cell * 0.72f),
                 style = labelStyle.copy(
-                    color = if (isLight(square)) Palette.InkOnLight.copy(alpha = 0.65f)
-                    else Palette.InkOnDark.copy(alpha = 0.70f),
+                    color = if (isLight(square)) inkLight.copy(alpha = 0.65f)
+                    else inkDark.copy(alpha = 0.70f),
                 ),
             )
         }
@@ -260,8 +282,8 @@ private fun DrawScope.drawBoard(ui: BoardUi, measurer: TextMeasurer, progress: F
                 text = ((square shr 3) + 1).toString(),
                 topLeft = Offset(cell * 0.05f, row * cell + cell * 0.045f),
                 style = labelStyle.copy(
-                    color = if (isLight(square)) Palette.InkOnLight.copy(alpha = 0.65f)
-                    else Palette.InkOnDark.copy(alpha = 0.70f),
+                    color = if (isLight(square)) inkLight.copy(alpha = 0.65f)
+                    else inkDark.copy(alpha = 0.70f),
                 ),
             )
         }

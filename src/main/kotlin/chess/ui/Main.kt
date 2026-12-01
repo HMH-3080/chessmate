@@ -1,5 +1,6 @@
 package chess.ui
 
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -17,8 +18,9 @@ fun main() = application {
         window.minimumSize = java.awt.Dimension(1060, 760)
         PieceArt.preload()
 
-        ChessTheme {
-            App()
+        val session = remember { ChessSession() }
+        ChessTheme(session.ui.settings.theme) {
+            App(session)
         }
     }
 }

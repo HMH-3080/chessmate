@@ -167,6 +167,33 @@ class SessionFeaturesTest {
     }
 
     @Test
+    fun `glass is the only translucent theme`() {
+        assertTrue(chromeFor(BoardTheme.GLASS).glass)
+        assertFalse(chromeFor(BoardTheme.SAGE).glass)
+        assertFalse(chromeFor(BoardTheme.WALNUT).glass)
+        assertFalse(chromeFor(BoardTheme.SLATE).glass)
+
+        // The board must stay see-through, and light squares lighter than dark ones.
+        BoardTheme.entries.forEach { theme ->
+            if (theme.glass) {
+                assertTrue(theme.light.alpha < 1f, "glass light square should be translucent")
+                assertTrue(theme.dark.alpha < 1f, "glass dark square should be translucent")
+                assertTrue(theme.light.alpha > theme.dark.alpha, "light squares must be brighter")
+            } else {
+                assertTrue(theme.light.red > theme.dark.red, "${theme.label} light square should be lighter")
+            }
+        }
+    }
+
+    @Test
+    fun `glass theme reaches the ui snapshot`() {
+        val session = ChessSession()
+        session.updateSettings { it.copy(theme = BoardTheme.GLASS) }
+        assertEquals(BoardTheme.GLASS, session.ui.settings.theme)
+        assertTrue(session.ui.settings.theme.glass)
+    }
+
+    @Test
     fun `reviewing keeps captures in step with the displayed position`() {
         val session = ChessSession()
         // 1. e4 d5 2. exd5

@@ -32,7 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -58,7 +60,7 @@ fun SidePanel(ui: BoardUi, session: ChessSession, modifier: Modifier = Modifier)
             Spacer(Modifier.height(10.dp))
             Text(
                 text = ui.notice,
-                style = AppType.body.copy(color = Palette.Accent, fontSize = 11.5.sp),
+                style = AppType.body.copy(color = chrome().accent, fontSize = 11.5.sp),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -94,8 +96,8 @@ private fun TurnBadge(side: Side) {
         Modifier
             .size(42.dp)
             .clip(CircleShape)
-            .background(Palette.PanelRaised)
-            .border(1.dp, Palette.Hairline, CircleShape),
+            .background(if (chrome().glass) Color(0x33000A18) else chrome().panelRaised)
+            .border(1.dp, chrome().hairline, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Image(
@@ -109,10 +111,10 @@ private fun TurnBadge(side: Side) {
 @Composable
 private fun StatusChip(ui: BoardUi) {
     val (label, tint) = when (ui.status) {
-        is GameStatus.Checkmate -> "MATE" to Palette.Accent
-        is GameStatus.Check -> "CHECK" to Palette.Danger
-        is GameStatus.Draw -> "DRAW" to Palette.TextSecondary
-        GameStatus.Stalemate -> "DRAW" to Palette.TextSecondary
+        is GameStatus.Checkmate -> "MATE" to chrome().accent
+        is GameStatus.Check -> "CHECK" to chrome().danger
+        is GameStatus.Draw -> "DRAW" to chrome().textSecondary
+        GameStatus.Stalemate -> "DRAW" to chrome().textSecondary
         GameStatus.InProgress -> return
     }
     Box(
@@ -136,15 +138,15 @@ private fun BackToLiveButton(onClick: () -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(7.dp))
-            .background(if (hovered) Palette.Accent.copy(alpha = 0.22f) else Color.Transparent)
-            .border(1.dp, Palette.Accent.copy(alpha = 0.55f), RoundedCornerShape(7.dp))
+            .background(if (hovered) chrome().accent.copy(alpha = 0.22f) else Color.Transparent)
+            .border(1.dp, chrome().accent.copy(alpha = 0.55f), RoundedCornerShape(7.dp))
             .hoverable(interaction)
             .clickable(indication = null, interactionSource = interaction) { onClick() }
             .padding(horizontal = 9.dp, vertical = 5.dp),
     ) {
         Text(
             text = "BACK TO LIVE",
-            style = AppType.sectionLabel.copy(color = Palette.Accent, fontSize = 8.5.sp, letterSpacing = 1.1.sp),
+            style = AppType.sectionLabel.copy(color = chrome().accent, fontSize = 8.5.sp, letterSpacing = 1.1.sp),
         )
     }
 }
@@ -186,7 +188,7 @@ private fun MaterialCard(ui: BoardUi) {
             if (ui.materialDiff != 0) {
                 Text(
                     text = if (ui.materialDiff > 0) "White ahead" else "Black ahead",
-                    style = AppType.body.copy(fontSize = 10.5.sp, color = Palette.TextMuted),
+                    style = AppType.body.copy(fontSize = 10.5.sp, color = chrome().textMuted),
                 )
             }
         }
@@ -212,11 +214,11 @@ private fun CapturedRow(label: String, pieces: List<PieceType>, pieceSide: Side,
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = label,
-            style = AppType.body.copy(fontSize = 11.sp, color = Palette.TextMuted),
+            style = AppType.body.copy(fontSize = 11.sp, color = chrome().textMuted),
             modifier = Modifier.width(42.dp),
         )
         if (pieces.isEmpty()) {
-            Text("—", style = AppType.body.copy(fontSize = 11.sp, color = Palette.TextMuted))
+            Text("—", style = AppType.body.copy(fontSize = 11.sp, color = chrome().textMuted))
         } else {
             Row(
                 modifier = Modifier.weight(1f),
@@ -235,7 +237,7 @@ private fun CapturedRow(label: String, pieces: List<PieceType>, pieceSide: Side,
         if (bonus > 0) {
             Text(
                 text = "+${formatPawns(bonus)}",
-                style = AppType.body.copy(fontSize = 11.sp, color = Palette.Accent, fontWeight = FontWeight.SemiBold),
+                style = AppType.body.copy(fontSize = 11.sp, color = chrome().accent, fontWeight = FontWeight.SemiBold),
             )
         }
     }
@@ -262,7 +264,7 @@ private fun MoveListCard(ui: BoardUi, session: ChessSession, modifier: Modifier 
             Spacer(Modifier.weight(1f))
             Text(
                 text = if (ui.rows.isEmpty()) "—" else "${ui.ply} ${if (ui.ply == 1) "ply" else "plies"}",
-                style = AppType.body.copy(fontSize = 10.5.sp, color = Palette.TextMuted),
+                style = AppType.body.copy(fontSize = 10.5.sp, color = chrome().textMuted),
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -271,7 +273,7 @@ private fun MoveListCard(ui: BoardUi, session: ChessSession, modifier: Modifier 
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         "No moves yet",
-                        style = AppType.body.copy(fontSize = 11.5.sp, color = Palette.TextMuted),
+                        style = AppType.body.copy(fontSize = 11.5.sp, color = chrome().textMuted),
                     )
                 }
             } else {
@@ -304,13 +306,13 @@ private fun MoveRowItem(row: MoveRow, livePly: Int, cursorPly: Int, onSelect: (I
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(if (rowHasCursor) Palette.PanelRaised else Color.Transparent)
+            .background(if (rowHasCursor) chrome().panelRaised else Color.Transparent)
             .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = "${row.number}.",
-            style = AppType.body.copy(fontFamily = MonoFamily, fontSize = 11.sp, color = Palette.TextMuted),
+            style = AppType.body.copy(fontFamily = MonoFamily, fontSize = 11.sp, color = chrome().textMuted),
             modifier = Modifier.width(28.dp),
         )
         MoveCell(
@@ -347,10 +349,10 @@ private fun MoveCell(
     val interaction = remember(ply) { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val color = when {
-        isCursor -> Palette.Accent
-        isLive -> Palette.Accent
-        hovered -> Palette.TextPrimary
-        else -> Palette.TextPrimary
+        isCursor -> chrome().accent
+        isLive -> chrome().accent
+        hovered -> chrome().textPrimary
+        else -> chrome().textPrimary
     }
     Text(
         text = san,
@@ -414,11 +416,19 @@ private fun Controls(ui: BoardUi, session: ChessSession) {
 
 @Composable
 fun PanelCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val c = chrome()
+    val shape = RoundedCornerShape(16.dp)
+    val fill: Brush = if (c.glass) {
+        // A thin top highlight over a barely-there wash is what reads as "frosted".
+        Brush.verticalGradient(listOf(Color(0x22FFFFFF), Color(0x0AFFFFFF)))
+    } else {
+        SolidColor(c.panel)
+    }
     Column(
         modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Palette.Panel)
-            .border(1.dp, Palette.Hairline, RoundedCornerShape(16.dp))
+            .clip(shape)
+            .background(fill)
+            .border(1.dp, c.hairline, shape)
             .padding(16.dp),
         content = content,
     )
@@ -437,20 +447,20 @@ fun PanelButton(
     val hovered by interaction.collectIsHoveredAsState()
 
     val background = when {
-        !enabled -> Palette.PanelRaised.copy(alpha = 0.3f)
-        primary -> if (hovered) Palette.Accent.copy(alpha = 0.85f) else Palette.Accent
-        hovered -> Palette.PanelRaised
+        !enabled -> chrome().panelRaised.copy(alpha = 0.3f)
+        primary -> if (hovered) chrome().accent.copy(alpha = 0.85f) else chrome().accent
+        hovered -> chrome().panelRaised
         else -> Color.Transparent
     }
     val borderColor = when {
         primary -> Color.Transparent
-        enabled -> Palette.Hairline
-        else -> Palette.Hairline.copy(alpha = 0.45f)
+        enabled -> chrome().hairline
+        else -> chrome().hairline.copy(alpha = 0.45f)
     }
     val textColor = when {
-        !enabled -> Palette.TextMuted
-        primary -> Color(0xFF191B14)
-        else -> Palette.TextPrimary
+        !enabled -> chrome().textMuted
+        primary -> chrome().onAccent
+        else -> chrome().textPrimary
     }
 
     Box(

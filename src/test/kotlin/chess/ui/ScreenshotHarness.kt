@@ -26,7 +26,7 @@ fun main(args: Array<String>) {
 
     fun shot(name: String, content: @Composable () -> Unit) {
         val scene = ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
-            ChessTheme { content() }
+            content()
         }
         try {
             scene.render()
@@ -41,7 +41,9 @@ fun main(args: Array<String>) {
         }
     }
 
-    fun appShot(name: String, session: ChessSession) = shot(name) { App(session) }
+    fun appShot(name: String, session: ChessSession) = shot(name) {
+        ChessTheme(session.ui.settings.theme) { App(session) }
+    }
 
     fun ChessSession.tap(square: String) = tapSquare(parseSquare(square))
     fun ChessSession.move(from: String, to: String) {
@@ -120,7 +122,7 @@ fun main(args: Array<String>) {
         val animated = ChessSession()
         animated.move("e2", "e4")
         val scene = ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
-            ChessTheme { App(animated) }
+            ChessTheme(animated.ui.settings.theme) { App(animated) }
         }
         try {
             scene.render(0L)
@@ -145,6 +147,31 @@ fun main(args: Array<String>) {
     listOf("d2" to "d4", "g8" to "f6", "c2" to "c4", "e7" to "e6").forEach { (from, to) -> walnut.move(from, to) }
     walnut.tap("c1")
     appShot("11-walnut", walnut)
+
+    // 12. Glassmorphism theme: translucent board over coloured light.
+    val glass = ChessSession()
+    glass.updateSettings { it.copy(theme = BoardTheme.GLASS) }
+    listOf(
+        "e2" to "e4", "e7" to "e5",
+        "g1" to "f3", "b8" to "c6",
+        "f1" to "b5", "a7" to "a6",
+    ).forEach { (from, to) -> glass.move(from, to) }
+    glass.tap("b5")
+    appShot("12-glass", glass)
+
+    // 13. Settings with the glass theme selected.
+    val glassSettings = ChessSession()
+    glassSettings.updateSettings { it.copy(theme = BoardTheme.GLASS) }
+    glassSettings.move("d2", "d4")
+    glassSettings.move("d7", "d5")
+    shot("13-glass-settings") {
+        ChessTheme(glassSettings.ui.settings.theme) {
+            Box(Modifier.fillMaxSize()) {
+                App(glassSettings)
+                SettingsOverlay(glassSettings) {}
+            }
+        }
+    }
 
     println("done")
 }

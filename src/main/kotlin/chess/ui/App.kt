@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -98,22 +99,36 @@ fun App(session: ChessSession = remember { ChessSession() }) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
+    val colors = chrome()
+
+    fun DrawScope.bloom(color: Color, cx: Float, cy: Float, r: Float) {
+        val center = Offset(size.width * cx, size.height * cy)
+        val radius = size.width * r
+        if (color.alpha == 0f) return
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(color, color.copy(alpha = 0f)),
+                center = center,
+                radius = radius,
+            ),
+            radius = radius,
+            center = center,
+        )
+    }
+
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Palette.PageTop, Palette.PageBottom)))
+            .background(Brush.verticalGradient(listOf(colors.pageTop, colors.pageBottom)))
             .drawBehind {
-                val radius = size.width * 0.6f
-                val center = Offset(size.width * 0.16f, -radius * 0.25f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Palette.Accent.copy(alpha = 0.06f), Color.Transparent),
-                        center = center,
-                        radius = radius,
-                    ),
-                    radius = radius,
-                    center = center,
-                )
+                if (colors.glass) {
+                    // Soft out-of-focus light behind the frosted panels.
+                    bloom(colors.blobA, 0.16f, 0.06f, 0.62f)
+                    bloom(colors.blobB, 0.92f, 0.18f, 0.55f)
+                    bloom(colors.blobC, 0.35f, 1.02f, 0.60f)
+                } else {
+                    bloom(colors.accent.copy(alpha = 0.06f), 0.16f, -0.08f, 0.60f)
+                }
             }
             .focusRequester(focus)
             .focusable()
@@ -208,7 +223,7 @@ private fun Header(ui: BoardUi, session: ChessSession, onOpenSettings: () -> Uni
                     Modifier
                         .width(26.dp)
                         .height(2.dp)
-                        .background(Palette.Accent),
+                        .background(chrome().accent),
                 )
                 Spacer(Modifier.width(10.dp))
                 Text("COMPOSE MULTIPLATFORM · DESKTOP", style = AppType.overline)
@@ -226,8 +241,8 @@ private fun ModeChips(current: PlayMode, onSelect: (PlayMode) -> Unit) {
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(Palette.Panel)
-            .border(1.dp, Palette.Hairline, RoundedCornerShape(12.dp))
+            .background(chrome().panel)
+            .border(1.dp, chrome().hairline, RoundedCornerShape(12.dp))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -237,7 +252,7 @@ private fun ModeChips(current: PlayMode, onSelect: (PlayMode) -> Unit) {
             Box(
                 Modifier
                     .clip(RoundedCornerShape(9.dp))
-                    .background(if (selected) Palette.Accent else Color.Transparent)
+                    .background(if (selected) chrome().accent else Color.Transparent)
                     .clickable(indication = null, interactionSource = interaction) { onSelect(mode) }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
@@ -246,7 +261,7 @@ private fun ModeChips(current: PlayMode, onSelect: (PlayMode) -> Unit) {
                     style = AppType.body.copy(
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (selected) Color(0xFF191B14) else Palette.TextSecondary,
+                        color = if (selected) chrome().onAccent else chrome().textSecondary,
                     ),
                 )
             }
@@ -261,15 +276,15 @@ private fun GhostButton(label: String, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (hovered) Palette.PanelRaised else Palette.Panel)
-            .border(1.dp, Palette.Hairline, RoundedCornerShape(10.dp))
+            .background(if (hovered) chrome().panelRaised else chrome().panel)
+            .border(1.dp, chrome().hairline, RoundedCornerShape(10.dp))
             .hoverable(interaction)
             .clickable(indication = null, interactionSource = interaction) { onClick() }
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Text(
             text = label,
-            style = AppType.body.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Palette.TextSecondary),
+            style = AppType.body.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = chrome().textSecondary),
         )
     }
 }
@@ -284,7 +299,7 @@ private fun PromotionOverlay(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color(0x99080B09))
+            .background(chrome().scrim)
             .clickable(indication = null, interactionSource = scrimInteraction) { onDismiss() },
         contentAlignment = Alignment.Center,
     ) {
@@ -292,8 +307,8 @@ private fun PromotionOverlay(
         Column(
             Modifier
                 .clip(RoundedCornerShape(18.dp))
-                .background(Palette.Panel)
-                .border(1.dp, Palette.Hairline, RoundedCornerShape(18.dp))
+                .background(chrome().modal)
+                .border(1.dp, chrome().hairline, RoundedCornerShape(18.dp))
                 .clickable(indication = null, interactionSource = cardInteraction) { }
                 .padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -307,8 +322,8 @@ private fun PromotionOverlay(
                         Modifier
                             .size(62.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Palette.PanelRaised)
-                            .border(1.dp, Palette.Hairline, RoundedCornerShape(12.dp))
+                            .background(chrome().panelRaised)
+                            .border(1.dp, chrome().hairline, RoundedCornerShape(12.dp))
                             .clickable(indication = null, interactionSource = interaction) { onPick(type) },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -331,7 +346,7 @@ internal fun SettingsOverlay(session: ChessSession, onClose: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color(0x99080B09))
+            .background(chrome().scrim)
             .clickable(indication = null, interactionSource = scrimInteraction) { onClose() },
         contentAlignment = Alignment.Center,
     ) {
@@ -340,8 +355,8 @@ internal fun SettingsOverlay(session: ChessSession, onClose: () -> Unit) {
             Modifier
                 .width(440.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Palette.Panel)
-                .border(1.dp, Palette.Hairline, RoundedCornerShape(18.dp))
+                .background(chrome().modal)
+                .border(1.dp, chrome().hairline, RoundedCornerShape(18.dp))
                 .clickable(indication = null, interactionSource = cardInteraction) { }
                 .padding(22.dp),
         ) {
@@ -393,7 +408,7 @@ internal fun SettingsOverlay(session: ChessSession, onClose: () -> Unit) {
             Spacer(Modifier.height(18.dp))
             Text(
                 "Shortcuts: ← → review · H hint · F flip · Ctrl+Z undo · Ctrl+N new game",
-                style = AppType.body.copy(fontSize = 10.5.sp, color = Palette.TextMuted),
+                style = AppType.body.copy(fontSize = 10.5.sp, color = chrome().textMuted),
             )
         }
     }
@@ -410,20 +425,36 @@ private fun ThemeSwatch(theme: BoardTheme, selected: Boolean, onClick: () -> Uni
                 .clip(RoundedCornerShape(10.dp))
                 .border(
                     width = if (selected) 2.dp else 1.dp,
-                    color = if (selected) Palette.Accent else if (hovered) Palette.TextMuted else Palette.Hairline,
+                    color = if (selected) chrome().accent else if (hovered) chrome().textMuted else chrome().hairline,
                     shape = RoundedCornerShape(10.dp),
                 )
                 .hoverable(interaction)
                 .clickable(indication = null, interactionSource = interaction) { onClick() },
         ) {
-            Column(Modifier.fillMaxSize()) {
-                Row(Modifier.weight(1f).fillMaxWidth()) {
-                    Box(Modifier.weight(1f).fillMaxSize().background(theme.light))
-                    Box(Modifier.weight(1f).fillMaxSize().background(theme.dark))
-                }
-                Row(Modifier.weight(1f).fillMaxWidth()) {
-                    Box(Modifier.weight(1f).fillMaxSize().background(theme.dark))
-                    Box(Modifier.weight(1f).fillMaxSize().background(theme.light))
+            val squareLight = if (theme.glass) Color(0x5CFFFFFF) else theme.light
+            val squareDark = if (theme.glass) Color(0x1AFFFFFF) else theme.dark
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (theme.glass) {
+                            Modifier.background(
+                                Brush.linearGradient(listOf(Color(0xFF7C3AED), Color(0xFF22D3EE))),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                        Box(Modifier.weight(1f).fillMaxSize().background(squareLight))
+                        Box(Modifier.weight(1f).fillMaxSize().background(squareDark))
+                    }
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                        Box(Modifier.weight(1f).fillMaxSize().background(squareDark))
+                        Box(Modifier.weight(1f).fillMaxSize().background(squareLight))
+                    }
                 }
             }
         }
@@ -432,7 +463,7 @@ private fun ThemeSwatch(theme: BoardTheme, selected: Boolean, onClick: () -> Uni
             text = theme.label,
             style = AppType.body.copy(
                 fontSize = 10.5.sp,
-                color = if (selected) Palette.Accent else Palette.TextMuted,
+                color = if (selected) chrome().accent else chrome().textMuted,
                 fontWeight = FontWeight.Medium,
             ),
         )
@@ -445,8 +476,8 @@ private fun SettingChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(9.dp))
-            .background(if (selected) Palette.Accent else Palette.PanelRaised)
-            .border(1.dp, if (selected) Color.Transparent else Palette.Hairline, RoundedCornerShape(9.dp))
+            .background(if (selected) chrome().accent else chrome().panelRaised)
+            .border(1.dp, if (selected) Color.Transparent else chrome().hairline, RoundedCornerShape(9.dp))
             .clickable(indication = null, interactionSource = interaction) { onClick() }
             .padding(horizontal = 18.dp, vertical = 9.dp),
     ) {
@@ -455,7 +486,7 @@ private fun SettingChip(label: String, selected: Boolean, onClick: () -> Unit) {
             style = AppType.body.copy(
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (selected) Color(0xFF191B14) else Palette.TextSecondary,
+                color = if (selected) chrome().onAccent else chrome().textSecondary,
             ),
         )
     }
@@ -479,7 +510,7 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
     ) {
         Text(
             text = label,
-            style = AppType.body.copy(fontSize = 12.sp, color = Palette.TextPrimary),
+            style = AppType.body.copy(fontSize = 12.sp, color = chrome().textPrimary),
         )
         Spacer(Modifier.weight(1f))
         Box(
@@ -487,15 +518,15 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
                 .width(38.dp)
                 .height(21.dp)
                 .clip(CircleShape)
-                .background(if (checked) Palette.Accent else Palette.PanelRaised)
-                .border(1.dp, if (checked) Color.Transparent else Palette.Hairline, CircleShape),
+                .background(if (checked) chrome().accent else chrome().panelRaised)
+                .border(1.dp, if (checked) Color.Transparent else chrome().hairline, CircleShape),
         ) {
             Box(
                 Modifier
                     .offset(x = (3f + knob * 17f).dp, y = 3.dp)
                     .size(15.dp)
                     .clip(CircleShape)
-                    .background(if (checked) Color(0xFF191B14) else Palette.TextMuted),
+                    .background(if (checked) chrome().onAccent else chrome().textMuted),
             )
         }
     }

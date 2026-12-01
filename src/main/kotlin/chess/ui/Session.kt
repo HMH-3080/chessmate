@@ -379,11 +379,16 @@ class ChessSession(private val startFen: String = Position.START_FEN) {
     }
 }
 
-/** Best-effort persistence: read-only homes simply fall back to defaults. */
+/**
+ * Best-effort persistence: read-only homes simply fall back to defaults. Set the
+ * `chess.noPrefs` system property to keep tests and screenshot runs from reading or
+ * overwriting the user's real preferences.
+ */
 private object SettingsStore {
     private const val NODE = "dev/chessmate"
+    private val persistenceEnabled: Boolean = System.getProperty("chess.noPrefs") == null
 
-    fun load(): Settings = runCatching {
+    fun load(): Settings = if (!persistenceEnabled) Settings() else runCatching {
         val prefs = Preferences.userRoot().node(NODE)
         Settings(
             theme = BoardTheme.entries.firstOrNull { it.name == prefs.get("theme", "") } ?: BoardTheme.SAGE,
@@ -396,6 +401,7 @@ private object SettingsStore {
     }.getOrDefault(Settings())
 
     fun save(settings: Settings) {
+        if (!persistenceEnabled) return
         runCatching {
             Preferences.userRoot().node(NODE).apply {
                 put("theme", settings.theme.name)

@@ -8,7 +8,7 @@
 
 | Kotlin | Compose Multiplatform | Gradle | JVM target | Tests |
 |:--|:--|:--|:--|:--|
-| 2.3.21 | 1.12.2 | 8.14.4 (wrapper) | 21+ | 47 passing |
+| 2.3.21 | 1.12.2 | 8.14.4 (wrapper) | 21+ | 49 passing |
 
 Chessmate plays a full game of chess under FIDE rules — castling, en passant, promotion, check,
 checkmate, stalemate and the three drawing rules — with a clean board, an algebraic move list you
@@ -49,8 +49,9 @@ claim rather than a demo.
 - **Ask for a hint.** The engine highlights its suggestion on the board with an arrow.
 - **Plays alone or against the computer.** Pass & play, or take either colour against the engine at
   Easy, Normal or Strong.
-- **Make it yours.** Three board themes and toggles for coordinates, move hints and the last-move
-  highlight, remembered between sessions.
+- **Make it yours.** Four themes — Sage, Walnut, Slate and a translucent **Glass** mode that frosts
+  the whole interface — plus toggles for coordinates, move hints and the last-move highlight,
+  remembered between sessions.
 - **Export.** Copy the current position as FEN, or the whole game as PGN.
 - **No chess dependencies.** Engine, rules, notation and UI are all first-party Kotlin; the only
   third-party code is Compose itself.
@@ -80,7 +81,7 @@ To build a single self-contained jar and run it without Gradle:
 
 ```bash
 ./gradlew packageUberJarForCurrentOS
-java -jar build/compose/jars/ChessMate-linux-x64-1.1.0.jar
+java -jar build/compose/jars/ChessMate-linux-x64-1.2.0.jar
 ```
 
 ## Controls
@@ -101,13 +102,18 @@ java -jar build/compose/jars/ChessMate-linux-x64-1.1.0.jar
 | Choose an opponent | **Pass & play** / **You: White** / **You: Black** | — |
 
 When a pawn reaches the back rank, a picker appears offering queen, rook, bishop or knight.
-Settings cover the board theme (Sage, Walnut, Slate), computer strength and three display toggles.
+Settings cover the board theme (Sage, Walnut, Slate, Glass), computer strength and three display
+toggles.
 
 ## Screenshots
 
 | Selecting a piece shows its legal moves | Reviewing an earlier position |
 |---|---|
 | ![Legal move hints](docs/selection.png) | ![Review mode](docs/review.png) |
+
+| Glass theme: frosted board and panels | Glass theme settings |
+|---|---|---|
+| ![Glass theme](docs/glass.png) | ![Glass settings](docs/glass-settings.png) |
 
 | Settings: themes, strength, display | Hint drawn as an arrow |
 |---|---|
@@ -154,6 +160,11 @@ A few decisions worth calling out:
   why flipping costs nothing.
 - **Immutable UI snapshots.** `ChessSession` mutates the game and rebuilds a `BoardUi` value, so
   Compose renders a consistent state and the UI holds no rules logic of its own.
+- **One colour system, four looks.** A `Chrome` value (panels, text, accent, page gradient) is
+  provided through a `CompositionLocal` derived from the selected board theme, so the whole UI —
+  not just the board — switches between the dark-green and glass styles. The glass look is built
+  from translucency, hairline light borders and soft radial blooms rather than a real backdrop
+  blur, which keeps it cheap to draw on every frame.
 - **The search is small but not naive.** Iterative deepening, a transposition table (Zobrist keys),
   killer and history move ordering, MVV-LVA captures, quiescence search, and an evaluation with
   piece-square tables plus bishop pair, doubled/isolated/passed pawns and rooks on open files. It is
@@ -165,7 +176,7 @@ A few decisions worth calling out:
 ./gradlew test
 ```
 
-**47 tests, no failures.** The most important are the perft tests: they count every leaf of the
+**49 tests, no failures.** The most important are the perft tests: they count every leaf of the
 legal move tree and compare against the known values from the Chess Programming Wiki. A single
 mistake in castling rights, en passant or pin detection changes these numbers.
 
@@ -194,6 +205,7 @@ And the higher layers:
 - `positionAt(ply)` reproduces exactly the FEN recorded after every move
 - PGN export contains the move list and the right result token (`1-0`, `0-1`, `*`)
 - review mode shows the historical position, blocks input, and keeps captured material in step
+- only the Glass theme is translucent, and its light squares stay brighter than its dark ones
 - stepping with `←` `→` clamps at both ends and returns to the live game
 - hints produce a legal move, clear when you play, and are unavailable on the computer's turn
 - settings changes reach the UI snapshot; every difficulty returns a legal move
