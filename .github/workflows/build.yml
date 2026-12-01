@@ -17,5 +17,14 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Caches dependencies and the Gradle wrapper between runs. This also makes the build far
+      # less likely to hit Maven Central's rate limiting (HTTP 429), which happens on shared runners.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Build and test
+        env:
+          GRADLE_OPTS: >-
+            -Dorg.gradle.internal.repository.max.retries=6
+            -Dorg.gradle.internal.repository.initial.backoff=1500
         run: ./gradlew build --no-daemon --stacktrace
