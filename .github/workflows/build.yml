@@ -20,7 +20,7 @@ jobs:
       # Caches dependencies and the Gradle wrapper between runs. This also makes the build far
       # less likely to hit Maven Central's rate limiting (HTTP 429), which happens on shared runners.
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Build and test
         env:
